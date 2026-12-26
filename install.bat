@@ -16,7 +16,10 @@ echo %PATH% | find /i "%SCRIPTS%" >nul || (
 
 if exist "%SCRIPTS%\pvpn.exe" (
   "%SCRIPTS%\pvpn.exe" --version
-  echo Installed. In a new terminal, try: pvpn guest servers
+  echo Enrolling a credentialless guest session (no account needed)...
+  "%SCRIPTS%\pvpn.exe" guest login || echo Could not enroll now - 'pvpn connect' will enroll automatically on first use.
+  echo.
+  echo Installed. In a new terminal, try: pvpn servers  /  pvpn connect NL
 ) else (
   echo Could not find pvpn.exe under %SCRIPTS% - check 'python -m pip show -f pvpn'.
   exit /b 1

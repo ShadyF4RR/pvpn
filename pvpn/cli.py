@@ -37,32 +37,25 @@ def _gather_servers(args):
 
 
 def cmd_setup(args):
-    print("""pvpn setup - get Proton VPN free servers WITHOUT installing the Proton app
-=============================================================================
-1. If you don't have one yet, create a FREE Proton account at
-   https://account.protonvpn.com/signup  (browser only, no app).
-2. Log in at https://account.protonvpn.com and open
-   "Account" -> "OpenVPN / IKEv2 username". Copy that username and password.
-   (They are different from your login password.)
-3. Still on the website, go to "Downloads" -> "OpenVPN configuration files",
-   pick protocol UDP (recommended) and download the FREE server
-   configurations (a folder of .ovpn files). No Proton app involved.
-4. Run:
-     pvpn set-credentials          # paste the OpenVPN username/password once
-     pvpn import <that folder>     # import the .ovpn files
-5. Connect:
-     pvpn servers                  # list free servers
-     pvpn connect NL               # by country code
-     pvpn connect --country US    # or pick by country
-     pvpn connect --random        # random free server
-     pvpn disconnect
+    print("""pvpn setup
+==========
+DEFAULT (guest mode) - no account, no Proton app:
+  Just install WireGuard once (NOT the Proton app):
+    %s
+  Then run 'pvpn connect' - pvpn enrolls a credentialless guest session
+  automatically (the same flow as the Android app's "Continue as guest").
+
+ACCOUNT MODE (optional, OpenVPN with a free Proton account):
+  1. Create a FREE Proton account at https://account.protonvpn.com/signup.
+  2. On the website: Account -> "OpenVPN / IKEv2 username" - copy user/password.
+  3. On the website: Downloads -> OpenVPN configuration files -> download the
+     FREE server configurations (.ovpn files).
+  4. pvpn set-credentials ; pvpn import <that folder>
+  5. pvpn connect NL --account
 
 Notes:
-- The OpenVPN client binary is needed once (NOT the Proton app):
-  %s
 - On Windows, run pvpn from an Administrator terminal.
-- Credentials can also be supplied via PROTON_OPENVPN_USER / PROTON_OPENVPN_PASS
-  environment variables instead of storing them.
+- Guest sessions are cached in ~/.pvpn/guest.json and re-enrolled automatically.
 """ % store.platform_hint())
 
 
@@ -93,6 +86,8 @@ def cmd_import(args):
 
 
 def cmd_servers(args):
+    if not getattr(args, "account", False):
+        return cmd_guest_servers(args)
     servers = _gather_servers(args)
     servers = ovpn.filter_servers(
         servers, country=args.country, proto=args.proto,
@@ -104,6 +99,13 @@ def cmd_servers(args):
 
 
 def cmd_connect(args):
+    """Default: credentialless guest WireGuard. --account: OpenVPN with imported configs."""
+    if getattr(args, "account", False):
+        return cmd_account_connect(args)
+    return cmd_guest_connect(args)
+
+
+def cmd_account_connect(args):
     user, password = store.load_credentials()
     if not user or not password:
         print("error: no OpenVPN credentials. Run 'pvpn set-credentials' first "
@@ -166,6 +168,9 @@ def cmd_connect(args):
 
 
 def cmd_disconnect(args):
+    if runner.wg_down():
+        print("wireguard tunnel stopped.")
+        return 0
     pid = store.read_pid()
     if not store.pid_alive(pid):
         store.clear_pid()
@@ -180,6 +185,13 @@ def cmd_disconnect(args):
 
 
 def cmd_status(args):
+    state = runner.wg_status()
+    if state:
+        print("connected (wireguard tunnel '%s', conf=%s)" % (state["name"], state["conf"]))
+        ip = proton_api.public_ip()
+        if ip:
+            print("public IP: %s" % ip)
+        return 0
     pid = store.read_pid()
     if store.pid_alive(pid):
         ip = proton_api.public_ip()
@@ -313,22 +325,27 @@ def build_parser():
     imp.add_argument("path", help=".ovpn file or folder containing .ovpn files")
     imp.set_defaults(func=cmd_import)
 
-    ls = sub.add_parser("servers", help="list free-tier servers")
+    ls = sub.add_parser("servers", help="list free-tier servers (live, guest mode by default)")
+    ls.add_argument("query", nargs="?", help="optional name/country filter")
     ls.add_argument("--country", help="filter by 2-letter country code, e.g. NL")
-    ls.add_argument("--proto", choices=["udp", "tcp"], help="filter by protocol")
-    ls.add_argument("--all", action="store_true", help="include non-free servers too")
-    ls.add_argument("--live", action="store_true", help="try to enrich with live load from Proton API (needs PROTON_ACCESS_TOKEN)")
+    ls.add_argument("--account", action="store_true", help="list imported .ovpn servers instead of the live guest list")
+    ls.add_argument("--proto", choices=["udp", "tcp"], help="filter by protocol (account mode)")
+    ls.add_argument("--all", action="store_true", help="include non-free servers too (account mode)")
+    ls.add_argument("--live", action="store_true", help="try to enrich with live load from Proton API (account mode)")
     ls.add_argument("--json", action="store_true", help="output JSON")
+    ls.add_argument("--limit", type=int, default=50, help="max rows to show")
     ls.set_defaults(func=cmd_servers)
 
-    con = sub.add_parser("connect", help="connect to a free server")
-    con.add_argument("server", nargs="?", help="server name, country code, or host (optional)")
+    con = sub.add_parser("connect", help="connect to a free server (guest WireGuard by default, no account needed)")
+    con.add_argument("server", nargs="?", help="server name or country code (optional)")
     con.add_argument("--country", help="choose by 2-letter country code")
-    con.add_argument("--proto", choices=["udp", "tcp"], help="restrict protocol")
     con.add_argument("--random", action="store_true", help="pick a random matching free server")
-    con.add_argument("--ovpn", help="use a specific .ovpn file instead of the imported ones")
-    con.add_argument("--live", action="store_true", help="try live load data from the Proton API")
-    con.add_argument("--dry-run", action="store_true", help="prepare everything but do not launch openvpn")
+    con.add_argument("--account", action="store_true", help="use OpenVPN with imported .ovpn configs + stored credentials instead")
+    con.add_argument("--no-ipv6", action="store_true", help="IPv4-only tunnel (guest mode)")
+    con.add_argument("--proto", choices=["udp", "tcp"], help="restrict protocol (account mode)")
+    con.add_argument("--ovpn", help="use a specific .ovpn file instead of the imported ones (account mode)")
+    con.add_argument("--live", action="store_true", help="try live load data from the Proton API (account mode)")
+    con.add_argument("--dry-run", action="store_true", help="prepare everything but do not connect")
     con.set_defaults(func=cmd_connect)
 
     sub.add_parser("disconnect", help="stop the running VPN connection").set_defaults(func=cmd_disconnect)

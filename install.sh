@@ -12,10 +12,13 @@ else
   python3 -m pip install --user .
 fi
 
+echo "Enrolling a credentialless guest session (no account needed)..."
+python3 -m pvpn guest login || echo "Could not enroll now - 'pvpn connect' will enroll automatically on first use."
+
 if command -v pvpn >/dev/null 2>&1; then
   pvpn --version
-  echo "Installed. Try: pvpn guest servers"
+  echo "Installed. Try: pvpn servers  /  pvpn connect NL"
 else
   echo "pvpn was installed to ~/.local/bin (pip --user)."
-  echo "Make sure ~/.local/bin is on your PATH, then run: pvpn guest servers"
+  echo "Make sure ~/.local/bin is on your PATH, then run: pvpn servers  /  pvpn connect NL"
 fi
