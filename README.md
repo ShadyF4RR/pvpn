@@ -101,7 +101,7 @@ OpenVPN binary: `winget install --id OpenVPNTechnologies.OpenVPN` (Windows),
 ## Troubleshooting
 
 - **`pvpn connect` says no WireGuard client** → install WireGuard (links above); on Windows use an Administrator terminal.
-- **"requires Administrator rights" / wireguard.exe "Access is denied"** → on Windows you must run pvpn from an **Administrator** terminal (right-click → Run as administrator); the WireGuard tunnel installs as a service and needs elevation.
+- **Windows elevation** → on Windows, `pvpn connect` / `pvpn disconnect` automatically relaunch themselves with a UAC "Administrator" prompt when run from a normal terminal; just accept it. If the prompt is declined, run pvpn from an Administrator terminal instead.
 - **Server name with `#` (e.g. `NL-FREE#90`)** → quote it in PowerShell/cmd: `pvpn connect "NL-FREE#90"`, otherwise `#...` is treated as a comment and the name is truncated.
 - **Server list empty / API errors** → Proton rotates accepted app versions; bump `APP_VERSION` in [pvpn/guest.py](pvpn/guest.py). `pvpn guest logout` then retry to force re-enrollment.
 - **Windows: "not recognized" after install** → open a new terminal (PATH refresh), or run `%APPDATA%\Python\PythonXY\Scripts\pvpn.exe`.

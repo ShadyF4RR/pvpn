@@ -148,6 +148,7 @@ def cmd_account_connect(args):
         print("[dry-run] command: openvpn --config %s --auth-user-pass %s" % (final_cfg, auth_path))
         return 0
 
+    ensure_windows_admin()
     try:
         proc = runner.launch_openvpn(final_cfg, auth_path)
     except FileNotFoundError as exc:
@@ -168,6 +169,7 @@ def cmd_account_connect(args):
 
 
 def cmd_disconnect(args):
+    ensure_windows_admin()
     if runner.wg_down():
         print("wireguard tunnel stopped.")
         return 0
@@ -212,6 +214,7 @@ def cmd_whereami(args):
 
 
 def cmd_wg(args):
+    ensure_windows_admin()
     try:
         state = runner.wg_up(args.config)
         print("wireguard tunnel '%s' is up (%s). Disconnect with: pvpn disconnect" % (state["name"], state["mode"]))
@@ -219,6 +222,18 @@ def cmd_wg(args):
     except (FileNotFoundError, PermissionError, RuntimeError, subprocess.CalledProcessError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
+
+
+def ensure_windows_admin():
+    """On Windows, relaunch the current command elevated (UAC) if not admin."""
+    if os.name == "nt" and not runner.is_admin():
+        print("Administrator rights are needed - requesting elevation (UAC prompt)...")
+        if runner.relaunch_elevated():
+            print("Relaunched as Administrator in a new window; this window will exit.")
+            sys.exit(0)
+        print("error: elevation was declined. Run pvpn from an Administrator terminal instead.",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 # ------------------------------------------------------------ guest mode ----
@@ -274,6 +289,7 @@ def cmd_guest_connect(args):
     if args.dry_run:
         print("[dry-run] not connecting. Config:\n" + conf_text)
         return 0
+    ensure_windows_admin()
     try:
         state = runner.wg_up(conf_path)
     except (FileNotFoundError, PermissionError, RuntimeError, subprocess.CalledProcessError) as exc:

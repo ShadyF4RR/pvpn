@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 
 from . import store
 
@@ -93,6 +94,21 @@ def is_admin():
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
         return False
+
+
+def relaunch_elevated():
+    """Re-run the current command in an elevated process (Windows UAC prompt).
+
+    Returns True if the elevated process was started. Works both for the
+    PyInstaller exe and for pip console-script shims (sys.argv[0] is the exe).
+    """
+    import ctypes
+
+    argv0 = sys.argv[0] or ""
+    exe = argv0 if (argv0.lower().endswith(".exe") and os.path.isfile(argv0)) else sys.executable
+    params = " ".join('"%s"' % a for a in sys.argv[1:])
+    ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)
+    return ret > 32  # values <= 32 are error codes (5 = access denied/cancelled)
 
 
 def wg_up(conf_path):
