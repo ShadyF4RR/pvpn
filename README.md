@@ -12,20 +12,30 @@ without installing the Proton VPN app. Two modes:
 - **`pvpn connect ...` — with a free Proton account**, using `.ovpn` configs
   downloaded once from the website and the system OpenVPN client.
 
-Pure Python 3 standard library — no pip installs, no Proton software.
+Pure Python 3 standard library — no Proton software.
+
+## Install (so you can just type `pvpn ...`)
+
+```powershell
+install.bat                 # Windows: pip-installs the pvpn command for your user
+```
+```bash
+./install.sh                # Linux/macOS (or: pipx install .  /  pip install --user .)
+```
+No-install usage also works: `python pvpn.py <command>` / `pvpn.bat <command>`.
 
 ## Guest mode (no account, recommended for the free tier)
 
 ```powershell
-python pvpn.py guest login                 # enroll a credentialless guest session (once)
-python pvpn.py guest servers               # live list of free servers with load/score
-python pvpn.py guest servers --country NL  # filter by country
-python pvpn.py guest connect               # best free server right now, via WireGuard
-python pvpn.py guest connect NL            # best server in the Netherlands
-python pvpn.py guest connect --country US --random
-python pvpn.py guest status                # tunnel up? current public IP
-python pvpn.py guest disconnect
-python pvpn.py guest logout                # delete the stored guest session
+pvpn guest login                 # enroll a credentialless guest session (once)
+pvpn guest servers               # live list of free servers with load/score
+pvpn guest servers --country NL  # filter by country
+pvpn guest connect               # best free server right now, via WireGuard
+pvpn guest connect NL            # best server in the Netherlands
+pvpn guest connect --country US --random
+pvpn guest status                # tunnel up? current public IP
+pvpn guest disconnect
+pvpn guest logout                # delete the stored guest session
 ```
 
 Guest mode needs a **WireGuard** client binary (not the Proton app):
@@ -51,33 +61,33 @@ python pvpn.py setup        # prints these instructions
 4. Store credentials and configs once:
 
 ```powershell
-python pvpn.py set-credentials        # paste OpenVPN username/password once
-python pvpn.py import C:\path\to\free-ovpn-folder
+pvpn set-credentials            # paste OpenVPN username/password once
+pvpn import C:\path\to\free-ovpn-folder
 ```
 
 Credentials can also come from the environment instead of being stored:
 `PROTON_OPENVPN_USER` and `PROTON_OPENVPN_PASS`.
 
-## Usage
+## Usage (account mode)
 
 ```powershell
-python pvpn.py servers                  # list all free servers (name, country, host, protocol)
-python pvpn.py servers --country NL     # filter by country
-python pvpn.py connect NL              # connect to a free server in the Netherlands
-python pvpn.py connect --country US     # by country
-python pvpn.py connect us-free-12      # by server name
-python pvpn.py connect --random        # random free server
-python pvpn.py connect --dry-run NL    # prepare config, print the openvpn command, don't connect
-python pvpn.py status                   # am I connected? current public IP
-python pvpn.py disconnect             # stop the connection
-python pvpn.py whereami                 # current public IP
+pvpn servers                  # list all free servers (name, country, host, protocol)
+pvpn servers --country NL     # filter by country
+pvpn connect NL               # connect to a free server in the Netherlands
+pvpn connect --country US     # or pick by country
+pvpn connect us-free-12       # by server name
+pvpn connect --random         # random free server
+pvpn connect --dry-run NL     # prepare config, print the openvpn command, don't connect
+pvpn status                   # am I connected? current public IP
+pvpn disconnect               # stop the connection
+pvpn whereami                 # current public IP
 ```
 
-On Windows use `pvpn.bat servers` etc., and run from an **Administrator**
-terminal (OpenVPN needs to add routes). On Linux/macOS prefix with `sudo`.
+On Windows run from an **Administrator** terminal (OpenVPN needs to add
+routes). On Linux/macOS prefix with `sudo`.
 
 WireGuard instead of OpenVPN: download a WireGuard config from
-account.protonvpn.com and run `python pvpn.py wg path\to\config.conf`
+account.protonvpn.com and run `pvpn wg path\to\config.conf`
 (uses `wg-quick`, or `wireguard.exe` on Windows).
 
 ## Prerequisites
