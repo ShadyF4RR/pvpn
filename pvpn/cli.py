@@ -213,10 +213,10 @@ def cmd_whereami(args):
 
 def cmd_wg(args):
     try:
-        runner.launch_wireguard(args.config)
-        print("wireguard tunnel requested for %s" % args.config)
+        state = runner.wg_up(args.config)
+        print("wireguard tunnel '%s' is up (%s). Disconnect with: pvpn disconnect" % (state["name"], state["mode"]))
         return 0
-    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+    except (FileNotFoundError, PermissionError, RuntimeError, subprocess.CalledProcessError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
 
@@ -274,8 +274,12 @@ def cmd_guest_connect(args):
     if args.dry_run:
         print("[dry-run] not connecting. Config:\n" + conf_text)
         return 0
-    state = runner.wg_up(conf_path)
-    print("tunnel '%s' is up (%s). Disconnect with: pvpn guest disconnect" % (state["name"], state["mode"]))
+    try:
+        state = runner.wg_up(conf_path)
+    except (FileNotFoundError, PermissionError, RuntimeError, subprocess.CalledProcessError) as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 1
+    print("tunnel '%s' is up (%s). Disconnect with: pvpn disconnect" % (state["name"], state["mode"]))
     return 0
 
 

@@ -81,6 +81,20 @@ def _load_wg_state():
         return None
 
 
+def is_admin():
+    if os.name != "nt":
+        try:
+            return os.geteuid() == 0
+        except AttributeError:
+            return False
+    import ctypes
+
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
 def wg_up(conf_path):
     """Bring up a WireGuard tunnel. Returns a state dict for wg_down/status."""
     kind, binary = find_wg_quick()
@@ -93,13 +107,32 @@ def wg_up(conf_path):
         )
     name = os.path.splitext(os.path.basename(conf_path))[0]
     if kind == "wireguard":  # Windows: install the tunnel as a service
-        subprocess.run([binary, "/installtunnelservice", conf_path], check=True)
+        if not is_admin():
+            raise PermissionError(
+                "installing a WireGuard tunnel service requires Administrator rights. "
+                "Re-run pvpn from an Administrator terminal (right-click the terminal -> Run as administrator)."
+            )
+        proc = subprocess.run(
+            [binary, "/installtunnelservice", conf_path],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise RuntimeError(
+                "wireguard.exe /installtunnelservice failed (exit %d): %s"
+                % (proc.returncode, detail or "no output")
+            )
         state = {"mode": "service", "name": name, "conf": conf_path, "binary": binary}
     else:
         cmd = ["wg-quick", "up", conf_path]
-        if os.geteuid() != 0:
+        if not is_admin():
             cmd = ["sudo"] + cmd
-        subprocess.run(cmd, check=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise RuntimeError(
+                "wg-quick up failed (exit %d): %s" % (proc.returncode, detail or "no output")
+            )
         state = {"mode": "wg-quick", "name": name, "conf": conf_path, "binary": binary}
     _save_wg_state(state)
     return state
