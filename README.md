@@ -3,13 +3,41 @@
 # pvpn — Proton VPN free servers from the command line
 
 A standalone Python CLI that connects you to **Proton VPN free-tier servers**
-without installing the Proton VPN app and without any interactive login. It
-only needs the free OpenVPN client binary and a one-time copy of your OpenVPN
-credentials and server configs from the Proton **website** (browser only).
+without installing the Proton VPN app. Two modes:
+
+- **`pvpn guest ...` — no account at all.** Uses the same credentialless
+  "Continue as guest" flow as the official ProtonVPN Android app
+  (`POST /auth/v4/sessions` → `/auth/v4/credentialless` → free server list →
+  WireGuard certificate), so you can use the free tier with zero signup.
+- **`pvpn connect ...` — with a free Proton account**, using `.ovpn` configs
+  downloaded once from the website and the system OpenVPN client.
 
 Pure Python 3 standard library — no pip installs, no Proton software.
 
-## One-time setup (no Proton app needed)
+## Guest mode (no account, recommended for the free tier)
+
+```powershell
+python pvpn.py guest login                 # enroll a credentialless guest session (once)
+python pvpn.py guest servers               # live list of free servers with load/score
+python pvpn.py guest servers --country NL  # filter by country
+python pvpn.py guest connect               # best free server right now, via WireGuard
+python pvpn.py guest connect NL            # best server in the Netherlands
+python pvpn.py guest connect --country US --random
+python pvpn.py guest status                # tunnel up? current public IP
+python pvpn.py guest disconnect
+python pvpn.py guest logout                # delete the stored guest session
+```
+
+Guest mode needs a **WireGuard** client binary (not the Proton app):
+- Windows: install WireGuard from https://www.wireguard.com/install
+  (pvpn drives `wireguard.exe /installtunnelservice`), run from an Administrator terminal.
+- Linux/macOS: `wireguard-tools` (`wg-quick`).
+
+The guest session is cached in `~/.pvpn/guest.json` and refreshed/re-enrolled
+automatically when it expires. `guest connect --dry-run` writes the WireGuard
+config to `~/.pvpn/run/` and prints it without connecting.
+
+## Account mode (one-time setup, no Proton app needed)
 
 ```powershell
 python pvpn.py setup        # prints these instructions
@@ -55,14 +83,14 @@ account.protonvpn.com and run `python pvpn.py wg path\to\config.conf`
 ## Prerequisites
 
 - Python 3.8+
-- The **OpenVPN** client binary (not the Proton app):
+- Guest mode: the **WireGuard** client (`wireguard.exe` on Windows,
+  `wg-quick` elsewhere) — no Proton software, no account.
+- Account mode: the **OpenVPN** client binary (not the Proton app):
   - Windows: `winget install --id OpenVPNTechnologies.OpenVPN`
   - Linux: `sudo apt install openvpn`
   - macOS: `brew install openvpn`
-- A free Proton account — Proton requires an account even on the free tier, so
-  truly "no credentials at all" is not possible. pvpn needs only the OpenVPN
-  username/password shown on the website, stored once; it never logs in to the
-  Proton API.
+- Account mode needs a free Proton account and the OpenVPN username/password
+  shown once on the website; the tool never performs an interactive login.
 
 ## How it works
 
@@ -81,6 +109,7 @@ account.protonvpn.com and run `python pvpn.py wg path\to\config.conf`
 
 - [pvpn.py](pvpn.py) — launcher (`python pvpn.py <command>`)
 - [pvpn/cli.py](pvpn/cli.py) — commands
+- [pvpn/guest.py](pvpn/guest.py) — credentialless guest flow, pure-python Ed25519/X25519, wg config builder
 - [pvpn/ovpn.py](pvpn/ovpn.py) — `.ovpn` parsing and server selection
 - [pvpn/proton_api.py](pvpn/proton_api.py) — optional live API access
 - [pvpn/runner.py](pvpn/runner.py) — locating/launching openvpn and wireguard

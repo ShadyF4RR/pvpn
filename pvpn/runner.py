@@ -59,16 +59,69 @@ def launch_openvpn(config_path, auth_path):
     return proc
 
 
-def launch_wireguard(conf_path):
+def wg_state_file():
+    return os.path.join(store.run_dir(), "wg.state")
+
+
+def _save_wg_state(state):
+    store.ensure_dirs()
+    import json
+
+    with open(wg_state_file(), "w", encoding="utf-8") as fh:
+        json.dump(state, fh)
+
+
+def _load_wg_state():
+    import json
+
+    try:
+        with open(wg_state_file(), "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def wg_up(conf_path):
+    """Bring up a WireGuard tunnel. Returns a state dict for wg_down/status."""
     kind, binary = find_wg_quick()
     if not binary:
         raise FileNotFoundError(
             "neither wg-quick nor wireguard.exe found.\n"
-            + ("Windows: install WireGuard from wireguard.com (no Proton app needed)."
-               if os.name == "nt" else "Install wireguard-tools.")
+            + ("Windows: install WireGuard from https://www.wireguard.com/install "
+               "(the WireGuard app, NOT the Proton app)."
+               if os.name == "nt" else "Install wireguard-tools (wg-quick).")
         )
-    if kind == "wireguard":  # Windows: install tunnel as a service
+    name = os.path.splitext(os.path.basename(conf_path))[0]
+    if kind == "wireguard":  # Windows: install the tunnel as a service
         subprocess.run([binary, "/installtunnelservice", conf_path], check=True)
-        return None
-    proc = subprocess.Popen(["sudo", "wg-quick", "up", conf_path])
-    return proc
+        state = {"mode": "service", "name": name, "conf": conf_path, "binary": binary}
+    else:
+        cmd = ["wg-quick", "up", conf_path]
+        if os.geteuid() != 0:
+            cmd = ["sudo"] + cmd
+        subprocess.run(cmd, check=True)
+        state = {"mode": "wg-quick", "name": name, "conf": conf_path, "binary": binary}
+    _save_wg_state(state)
+    return state
+
+
+def wg_down():
+    state = _load_wg_state()
+    if not state:
+        return False
+    if state["mode"] == "service":
+        subprocess.run([state["binary"], "/uninstalltunnelservice", state["name"]], check=False)
+    else:
+        cmd = ["wg-quick", "down", state["conf"]]
+        if os.geteuid() != 0:
+            cmd = ["sudo"] + cmd
+        subprocess.run(cmd, check=False)
+    try:
+        os.remove(wg_state_file())
+    except OSError:
+        pass
+    return True
+
+
+def wg_status():
+    return _load_wg_state()

@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-from . import __version__, ovpn, proton_api, runner, store
+from . import __version__, guest, ovpn, proton_api, runner, store
 
 
 def _print_servers(servers, as_json=False):
@@ -209,6 +209,90 @@ def cmd_wg(args):
         return 1
 
 
+# ------------------------------------------------------------ guest mode ----
+
+def cmd_guest_login(args):
+    s = guest.enroll()
+    print("guest session enrolled (no account needed). uid=%s" % s["uid"])
+    print("session stored in %s" % guest.session_file())
+    return 0
+
+
+def cmd_guest_servers(args):
+    session = guest.ensure_session()
+    servers = guest.fetch_free_servers(session)
+    if args.country:
+        servers = [s for s in servers if s.country.upper() == args.country.upper()]
+    if args.query:
+        q = args.query.lower()
+        servers = [s for s in servers if q in s.name.lower() or q in s.country.lower()]
+    if args.json:
+        print(json.dumps([s.__dict__ for s in servers], indent=2))
+        return 0
+    if not servers:
+        print("no free servers found.")
+        return 1
+    print("%-16s %-3s %-6s %-7s %-16s %s" % ("NAME", "CC", "LOAD", "SCORE", "IP", "CITY"))
+    print("-" * 70)
+    for s in servers[: args.limit]:
+        print("%-16s %-3s %5.0f%% %-7.2f %-16s %s" % (s.name, s.country, s.load, s.score, s.entry_ip, s.city))
+    print("(%d free servers total, sorted best-first)" % len(servers))
+    return 0
+
+
+def cmd_guest_connect(args):
+    session = guest.ensure_session()
+    servers = guest.fetch_free_servers(session)
+    server = guest.select(servers, query=args.server, country=args.country, pick_random=args.random)
+    cert = guest.fetch_certificate(session)
+    priv = guest.wg_private_key(session)
+    conf_text = guest.build_wg_config(server, priv, ipv6=not args.no_ipv6)
+    store.ensure_dirs()
+    conf_path = os.path.join(store.run_dir(), "guest-%s.conf" % server.country.lower())
+    with open(conf_path, "w", encoding="utf-8") as fh:
+        fh.write(conf_text)
+    try:
+        os.chmod(conf_path, 0o600)
+    except OSError:
+        pass
+    print("selected %s (%s) load=%.0f%% score=%.2f endpoint=%s:%d"
+          % (server.name, server.country, server.load, server.score, server.entry_ip, guest.WG_PORT))
+    print("certificate expires at %s" % cert.get("ExpirationTime"))
+    print("wireguard config written to %s" % conf_path)
+    if args.dry_run:
+        print("[dry-run] not connecting. Config:\n" + conf_text)
+        return 0
+    state = runner.wg_up(conf_path)
+    print("tunnel '%s' is up (%s). Disconnect with: pvpn guest disconnect" % (state["name"], state["mode"]))
+    return 0
+
+
+def cmd_guest_disconnect(args):
+    if runner.wg_down():
+        print("wireguard tunnel stopped.")
+        return 0
+    print("no active wireguard tunnel.")
+    return 1
+
+
+def cmd_guest_status(args):
+    state = runner.wg_status()
+    if state:
+        print("guest tunnel up: %s (%s) conf=%s" % (state["name"], state["mode"], state["conf"]))
+        ip = proton_api.public_ip()
+        if ip:
+            print("public IP: %s" % ip)
+        return 0
+    print("not connected.")
+    return 1
+
+
+def cmd_guest_logout(args):
+    guest.delete_session()
+    print("guest session deleted.")
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="pvpn",
@@ -254,6 +338,26 @@ def build_parser():
     wg = sub.add_parser("wg", help="bring up a WireGuard config (wg-quick / wireguard.exe) instead of OpenVPN")
     wg.add_argument("config", help="path to a WireGuard .conf (download from account.protonvpn.com)")
     wg.set_defaults(func=cmd_wg)
+
+    g = sub.add_parser("guest", help="NO-ACCOUNT guest mode (same flow as the Android app's 'Continue as guest')")
+    gsub = g.add_subparsers(dest="guest_command", required=True)
+    gsub.add_parser("login", help="enroll a credentialless guest session").set_defaults(func=cmd_guest_login)
+    gs = gsub.add_parser("servers", help="list free-tier servers with live load/score")
+    gs.add_argument("query", nargs="?", help="optional name/country filter")
+    gs.add_argument("--country", help="2-letter country code")
+    gs.add_argument("--json", action="store_true")
+    gs.add_argument("--limit", type=int, default=50)
+    gs.set_defaults(func=cmd_guest_servers)
+    gc = gsub.add_parser("connect", help="connect to the best free server via WireGuard (no account)")
+    gc.add_argument("server", nargs="?", help="server name or country code (optional)")
+    gc.add_argument("--country", help="choose by 2-letter country code")
+    gc.add_argument("--random", action="store_true", help="random free server instead of best")
+    gc.add_argument("--no-ipv6", action="store_true", help="IPv4-only tunnel")
+    gc.add_argument("--dry-run", action="store_true", help="write the wg config but do not connect")
+    gc.set_defaults(func=cmd_guest_connect)
+    gsub.add_parser("disconnect", help="stop the guest WireGuard tunnel").set_defaults(func=cmd_guest_disconnect)
+    gsub.add_parser("status", help="guest tunnel status + public IP").set_defaults(func=cmd_guest_status)
+    gsub.add_parser("logout", help="delete the stored guest session").set_defaults(func=cmd_guest_logout)
 
     return p
 
