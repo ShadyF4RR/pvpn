@@ -108,7 +108,11 @@ def relaunch_elevated():
     exe = argv0 if (argv0.lower().endswith(".exe") and os.path.isfile(argv0)) else sys.executable
     params = " ".join('"%s"' % a for a in sys.argv[1:])
     ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)
-    return ret > 32  # values <= 32 are error codes (5 = access denied/cancelled)
+    if ret <= 32:
+        raise PermissionError(
+            "could not start the elevated process (ShellExecuteW error %d) for %s" % (ret, exe)
+        )
+    return True
 
 
 def wg_up(conf_path):

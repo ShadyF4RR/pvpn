@@ -228,12 +228,16 @@ def ensure_windows_admin():
     """On Windows, relaunch the current command elevated (UAC) if not admin."""
     if os.name == "nt" and not runner.is_admin():
         print("Administrator rights are needed - requesting elevation (UAC prompt)...")
-        if runner.relaunch_elevated():
+        try:
+            runner.relaunch_elevated()
             print("Relaunched as Administrator in a new window; this window will exit.")
             sys.exit(0)
-        print("error: elevation was declined. Run pvpn from an Administrator terminal instead.",
-              file=sys.stderr)
-        sys.exit(1)
+        except PermissionError as exc:
+            print("error: %s" % exc, file=sys.stderr)
+            print("error: you are running %s (pvpn %s). If this is not the latest build, remove older "
+                  "installations ('pip uninstall pvpn', 'pvpn uninstall') and reinstall, or run pvpn "
+                  "from an Administrator terminal." % (sys.executable, __version__), file=sys.stderr)
+            sys.exit(1)
 
 
 # --------------------------------------------------------- install/uninstall
@@ -254,9 +258,10 @@ def _add_to_path_windows(directory):
     except FileNotFoundError:
         current = ""
     parts = [p for p in current.split(";") if p]
-    if directory.lower() not in [p.lower() for p in parts]:
-        parts.append(directory)
-        winreg.SetValueEx(key, "PATH", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
+    if directory.lower() in [p.lower() for p in parts]:
+        parts = [p for p in parts if p.lower() != directory.lower()]
+    parts.insert(0, directory)  # prepend so the fresh self-installed exe wins over stale entries
+    winreg.SetValueEx(key, "PATH", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
     winreg.CloseKey(key)
 
 

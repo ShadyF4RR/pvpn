@@ -1,3 +1,3 @@
 """pvpn - command line client for Proton VPN free-tier servers, no Proton app required."""
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
