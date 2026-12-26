@@ -27,7 +27,8 @@ Grab the latest release from **[Releases](https://github.com/ShadyF4RR/pvpn/rele
 
 | File | Platform |
 |---|---|
-| `pvpn-windows-x86_64.exe` | Windows |
+| `pvpn-windows-x86_64.exe` | Windows (x64) |
+| `pvpn-windows-arm64.exe` | Windows on ARM (ARM64) |
 | `pvpn-linux-x86_64` | Linux (`chmod +x`, then `./pvpn-linux-x86_64 ...`) |
 | `pvpn-macos-arm64` | macOS Apple Silicon (`chmod +x`) |
 | `pvpn-1.0.0-py3-none-any.whl` | any OS: `pip install pvpn-1.0.0-py3-none-any.whl` |

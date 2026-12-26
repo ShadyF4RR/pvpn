@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -33,6 +34,8 @@ jobs:
             artifact: pvpn-macos-arm64
           - os: windows-latest
             artifact: pvpn-windows-x86_64.exe
+          - os: windows-11-arm
+            artifact: pvpn-windows-arm64.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
