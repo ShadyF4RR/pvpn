@@ -21,6 +21,19 @@ pvpn disconnect
 
 ## Install
 
+### Download a standalone binary (no Python needed)
+
+Grab the latest release from **[Releases](https://github.com/ShadyF4RR/pvpn/releases)**:
+
+| File | Platform |
+|---|---|
+| `pvpn-windows-x86_64.exe` | Windows |
+| `pvpn-linux-x86_64` | Linux (`chmod +x`, then `./pvpn-linux-x86_64 ...`) |
+| `pvpn-macos-arm64` | macOS Apple Silicon (`chmod +x`) |
+| `pvpn-1.0.0-py3-none-any.whl` | any OS: `pip install pvpn-1.0.0-py3-none-any.whl` |
+
+### Or install from source
+
 Requires **Python 3.8+** and a **WireGuard** client (not the Proton app):
 
 ```powershell
