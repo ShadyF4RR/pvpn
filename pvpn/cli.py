@@ -236,6 +236,116 @@ def ensure_windows_admin():
         sys.exit(1)
 
 
+# --------------------------------------------------------- install/uninstall
+
+def _install_dir():
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        return os.path.join(base, "pvpn")
+    return os.path.join(os.path.expanduser("~"), ".local", "bin")
+
+
+def _add_to_path_windows(directory):
+    import winreg
+
+    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE)
+    try:
+        current, _ = winreg.QueryValueEx(key, "PATH")
+    except FileNotFoundError:
+        current = ""
+    parts = [p for p in current.split(";") if p]
+    if directory.lower() not in [p.lower() for p in parts]:
+        parts.append(directory)
+        winreg.SetValueEx(key, "PATH", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
+    winreg.CloseKey(key)
+
+
+def _remove_from_path_windows(directory):
+    import winreg
+
+    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE)
+    try:
+        current, _ = winreg.QueryValueEx(key, "PATH")
+    except FileNotFoundError:
+        current = ""
+    parts = [p for p in current.split(";") if p and p.lower() != directory.lower()]
+    winreg.SetValueEx(key, "PATH", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
+    winreg.CloseKey(key)
+
+
+def _add_to_path_posix(directory):
+    home = os.path.expanduser("~")
+    line = 'export PATH="%s:$PATH"' % directory
+    touched = False
+    for rc in (os.path.join(home, ".profile"), os.path.join(home, ".bashrc"), os.path.join(home, ".zshrc")):
+        if os.path.isfile(rc):
+            with open(rc, "r", encoding="utf-8", errors="replace") as fh:
+                if line in fh.read():
+                    touched = True
+                    break
+    if not touched and os.path.isdir(directory):
+        rc = os.path.join(home, ".profile")
+        with open(rc, "a", encoding="utf-8") as fh:
+            fh.write("\n" + line + "\n")
+        return rc
+    return None
+
+
+def do_install():
+    """Install the pvpn command into a per-user PATH directory (no admin)."""
+    directory = _install_dir()
+    os.makedirs(directory, exist_ok=True)
+    frozen = getattr(sys, "frozen", False)
+    if frozen and sys.executable:
+        src = sys.executable
+        dst = os.path.join(directory, "pvpn.exe" if os.name == "nt" else "pvpn")
+        import shutil
+
+        shutil.copyfile(src, dst)
+        if os.name != "nt":
+            os.chmod(dst, 0o755)
+    else:
+        # running from source (python pvpn.py): install a small wrapper
+        repo_entry = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pvpn.py")
+        if os.name == "nt":
+            dst = os.path.join(directory, "pvpn.bat")
+            with open(dst, "w", encoding="utf-8") as fh:
+                fh.write('@echo off\r\n"%s" "%s" %%*\r\n' % (sys.executable, repo_entry))
+        else:
+            dst = os.path.join(directory, "pvpn")
+            with open(dst, "w", encoding="utf-8") as fh:
+                fh.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, repo_entry))
+            os.chmod(dst, 0o755)
+    if os.name == "nt":
+        _add_to_path_windows(directory)
+    else:
+        _add_to_path_posix(directory)
+    return dst, directory
+
+
+def cmd_install(args):
+    dst, directory = do_install()
+    print("installed: %s" % dst)
+    print("added to your user PATH: %s" % directory)
+    print("open a NEW terminal, then just run:  pvpn servers   /   pvpn connect NL")
+    if os.name == "nt":
+        print("(on connect, a UAC Administrator prompt will appear automatically - just accept it)")
+    return 0
+
+
+def cmd_uninstall(args):
+    directory = _install_dir()
+    for name in ("pvpn.exe", "pvpn.bat", "pvpn"):
+        p = os.path.join(directory, name)
+        if os.path.isfile(p):
+            os.remove(p)
+            print("removed %s" % p)
+    if os.name == "nt":
+        _remove_from_path_windows(directory)
+    print("removed %s from your user PATH. Open a new terminal to apply." % directory)
+    return 0
+
+
 # ------------------------------------------------------------ guest mode ----
 
 def cmd_guest_login(args):
@@ -332,7 +442,7 @@ def build_parser():
                     "no Proton app and no interactive login required.",
     )
     p.add_argument("--version", action="version", version="pvpn " + __version__)
-    sub = p.add_subparsers(dest="command", required=True)
+    sub = p.add_subparsers(dest="command")
 
     sub.add_parser("setup", help="print the one-time setup instructions").set_defaults(func=cmd_setup)
 
@@ -396,12 +506,21 @@ def build_parser():
     gsub.add_parser("status", help="guest tunnel status + public IP").set_defaults(func=cmd_guest_status)
     gsub.add_parser("logout", help="delete the stored guest session").set_defaults(func=cmd_guest_logout)
 
+    sub.add_parser("install", help="install the pvpn command into your user PATH (no admin needed)").set_defaults(func=cmd_install)
+    sub.add_parser("uninstall", help="remove the installed pvpn command").set_defaults(func=cmd_uninstall)
+
     return p
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        # bare run of the standalone exe = self-install, then show help
+        cmd_install(args)
+        print()
+        parser.print_help()
+        return 0
     rc = args.func(args)
     return rc or 0
 

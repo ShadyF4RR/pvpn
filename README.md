@@ -21,17 +21,25 @@ pvpn disconnect
 
 ## Install
 
-### Download a standalone binary (no Python needed)
+### Download a standalone binary (no Python needed) — self-installing
 
-Grab the latest release from **[Releases](https://github.com/ShadyF4RR/pvpn/releases)**:
+Grab the latest release from **[Releases](https://github.com/ShadyF4RR/pvpn/releases)** and run it once:
 
 | File | Platform |
 |---|---|
-| `pvpn-windows-x86_64.exe` | Windows (x64) |
-| `pvpn-windows-arm64.exe` | Windows on ARM (ARM64) |
-| `pvpn-linux-x86_64` | Linux (`chmod +x`, then `./pvpn-linux-x86_64 ...`) |
-| `pvpn-macos-arm64` | macOS Apple Silicon (`chmod +x`) |
-| `pvpn-1.0.0-py3-none-any.whl` | any OS: `pip install pvpn-1.0.0-py3-none-any.whl` |
+| `pvpn-windows-x86_64.exe` | Windows x64 — run it once, it installs `pvpn` to your user PATH |
+| `pvpn-windows-arm64.exe` | Windows ARM64 — same |
+| `pvpn-linux-x86_64` | Linux — `chmod +x pvpn-linux-x86_64 && ./pvpn-linux-x86_64 install` |
+| `pvpn-macos-arm64` | macOS Apple Silicon — `chmod +x pvpn-macos-arm64 && ./pvpn-macos-arm64 install` |
+
+```powershell
+.\pvpn-windows-x86_64.exe          # run once -> installs to %LOCALAPPDATA%\pvpn and adds it to your PATH
+# open a NEW terminal, then:
+pvpn servers                       # works from any normal (non-admin) cmd
+pvpn connect NL                    # asks for Administrator via UAC prompt automatically - just accept
+```
+
+`pvpn install` / `pvpn uninstall` manage the PATH entry explicitly. Any OS with Python 3.8+ can instead `pip install pvpn-1.0.2-py3-none-any.whl`.
 
 ### Or install from source
 
