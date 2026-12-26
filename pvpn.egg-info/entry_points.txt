@@ -1,2 +1,0 @@
-[console_scripts]
-pvpn = pvpn.cli:main
