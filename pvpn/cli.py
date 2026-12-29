@@ -189,10 +189,24 @@ def cmd_disconnect(args):
 def cmd_status(args):
     state = runner.wg_status()
     if state:
-        print("connected (wireguard tunnel '%s', conf=%s)" % (state["name"], state["conf"]))
+        info = state.get("server") or {}
+        print("Status:   Connected")
+        if info.get("name"):
+            print("Server:   %s" % info["name"])
+        if info.get("country"):
+            print("Country:  %s" % info["country"])
         ip = proton_api.public_ip()
         if ip:
-            print("public IP: %s" % ip)
+            print("IP:       %s" % ip)
+        print("Protocol: wireguard")
+        if state.get("started"):
+            import time
+
+            print("Duration: %s" % runner.fmt_duration(time.time() - state["started"]))
+        transfer = runner.wg_transfer()
+        if transfer:
+            print("Upload:   %s" % runner.fmt_bytes(transfer[0]))
+            print("Download: %s" % runner.fmt_bytes(transfer[1]))
         return 0
     pid = store.read_pid()
     if store.pid_alive(pid):
@@ -374,10 +388,10 @@ def cmd_guest_servers(args):
     if not servers:
         print("no free servers found.")
         return 1
-    print("%-16s %-3s %-6s %-7s %-16s %s" % ("NAME", "CC", "LOAD", "SCORE", "IP", "CITY"))
-    print("-" * 70)
+    print("%-16s %-3s %5s  %-14s %s" % ("NAME", "CC", "LOAD", "FEATURES", "CITY"))
+    print("-" * 60)
     for s in servers[: args.limit]:
-        print("%-16s %-3s %5.0f%% %-7.2f %-16s %s" % (s.name, s.country, s.load, s.score, s.entry_ip, s.city))
+        print("%-16s %-3s %4.0f%%  %-14s %s" % (s.name, s.country, s.load, guest.feature_label(s.features), s.city))
     print("(%d free servers total, sorted best-first)" % len(servers))
     return 0
 
@@ -406,11 +420,16 @@ def cmd_guest_connect(args):
         return 0
     ensure_windows_admin()
     try:
-        state = runner.wg_up(conf_path)
+        state = runner.wg_up(conf_path, info={"name": server.name, "country": server.country})
     except (FileNotFoundError, PermissionError, RuntimeError, subprocess.CalledProcessError) as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 1
-    print("tunnel '%s' is up (%s). Disconnect with: pvpn disconnect" % (state["name"], state["mode"]))
+    print("Status:   Connected")
+    print("Server:   %s" % server.name)
+    print("Country:  %s" % server.country)
+    print("Protocol: wireguard")
+    print("Endpoint: %s:%d" % (server.entry_ip, guest.WG_PORT))
+    print("Disconnect with: pvpn disconnect")
     return 0
 
 

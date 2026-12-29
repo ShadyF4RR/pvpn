@@ -273,8 +273,16 @@ def api_call(session, method, path, body=None):
 
 # --------------------------------------------------------------- servers ----
 
+FEATURE_NAMES = [(1, "SecureCore"), (2, "Tor"), (4, "P2P"), (8, "Stream")]
+
+
+def feature_label(bits):
+    names = [n for mask, n in FEATURE_NAMES if bits & mask]
+    return ",".join(names) if names else "-"
+
+
 class GuestServer:
-    def __init__(self, name, country, load, score, entry_ip, domain, wg_pubkey, server_id, city=""):
+    def __init__(self, name, country, load, score, entry_ip, domain, wg_pubkey, server_id, city="", features=0):
         self.name = name
         self.country = country
         self.load = load
@@ -284,6 +292,7 @@ class GuestServer:
         self.wg_pubkey = wg_pubkey
         self.server_id = server_id
         self.city = city
+        self.features = features
 
     def __repr__(self):
         return "<GuestServer %s %s load=%.0f score=%.2f>" % (self.name, self.country, self.load, self.score)
@@ -312,6 +321,7 @@ def fetch_free_servers(session):
                 wg_pubkey=p.get("X25519PublicKey") or "",
                 server_id=e.get("ID", ""),
                 city=e.get("City") or "",
+                features=e.get("Features") or 0,
             )
         )
     servers.sort(key=lambda s: (s.score if s.score > 0 else 1e9, s.load))

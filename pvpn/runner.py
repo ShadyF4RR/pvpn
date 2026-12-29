@@ -115,8 +115,9 @@ def relaunch_elevated():
     return True
 
 
-def wg_up(conf_path):
+def wg_up(conf_path, info=None):
     """Bring up a WireGuard tunnel. Returns a state dict for wg_down/status."""
+    import time
     kind, binary = find_wg_quick()
     if not binary:
         raise FileNotFoundError(
@@ -154,8 +155,54 @@ def wg_up(conf_path):
                 "wg-quick up failed (exit %d): %s" % (proc.returncode, detail or "no output")
             )
         state = {"mode": "wg-quick", "name": name, "conf": conf_path, "binary": binary}
+    state["started"] = time.time()
+    if info:
+        state["server"] = info
     _save_wg_state(state)
     return state
+
+
+def wg_transfer():
+    """Best-effort {upload, download} bytes for the active tunnel (POSIX wg show)."""
+    state = _load_wg_state()
+    if not state or state.get("mode") != "wg-quick":
+        return None
+    binary = state.get("binary") or find_binary("wg")
+    if not binary:
+        return None
+    try:
+        out = subprocess.run([binary, "show", state["name"], "transfer"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    up = down = 0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] != "interface:":
+            try:
+                down += int(parts[-2])
+                up += int(parts[-1])
+            except ValueError:
+                pass
+    return up, down
+
+
+def fmt_duration(seconds):
+    seconds = int(seconds)
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    if h:
+        return "%dh %02dm %02ds" % (h, m, s)
+    if m:
+        return "%dm %02ds" % (m, s)
+    return "%ds" % s
+
+
+def fmt_bytes(n):
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return "%.1f %s" % (n, unit) if unit != "B" else "%d B" % n
+        n /= 1024
 
 
 def wg_down():
