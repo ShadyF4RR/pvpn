@@ -532,19 +532,33 @@ def build_parser():
 
     sub.add_parser("install", help="install the pvpn command into your user PATH (no admin needed)").set_defaults(func=cmd_install)
     sub.add_parser("uninstall", help="remove the installed pvpn command").set_defaults(func=cmd_uninstall)
+    sub.add_parser("tui", help="open the interactive terminal UI (tabs: Status/Servers/Settings/Session)").set_defaults(func=cmd_tui)
 
     return p
+
+
+def cmd_tui(args):
+    from . import tui
+
+    try:
+        tui.run_tui()
+    except RuntimeError as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):
-        # bare run of the standalone exe = self-install, then show help
-        cmd_install(args)
-        print()
-        parser.print_help()
-        return 0
+        # bare run: self-install the standalone exe if needed, then open the TUI
+        if getattr(sys, "frozen", False):
+            installed = os.path.join(_install_dir(), "pvpn.exe" if os.name == "nt" else "pvpn")
+            if os.path.abspath(sys.executable) != os.path.abspath(installed):
+                cmd_install(args)
+                print()
+        return cmd_tui(args)
     rc = args.func(args)
     return rc or 0
 

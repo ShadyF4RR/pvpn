@@ -106,6 +106,35 @@ pvpn --version
 
 ## Usage
 
+Running `pvpn` with no arguments opens the **interactive terminal UI** (tabs, like pVPN):
+
+```console
+$ pvpn
+ pvpn  1 Status  2 Servers  3 Settings  4 Session
+--------------------------------------------------
+Status:   Not connected
+          press 2, pick a server, Enter to connect
+...
+1-4 tabs | up/down select | Enter connect/toggle | d disconnect | / filter | r refresh | q quit
+```
+
+### Keybindings
+
+| Key | Action |
+|-----|--------|
+| `1` | Status tab |
+| `2` | Servers tab |
+| `3` | Settings tab |
+| `4` | Session tab (guest session info, re-enroll/logout) |
+| `up`/`down` | Select server / setting |
+| `Enter` | Connect to selected server / toggle setting |
+| `d` | Disconnect |
+| `/` | Filter servers |
+| `r` | Refresh server list / re-enroll session |
+| `q` / `Ctrl+C` | Quit |
+
+### CLI (scriptable)
+
 ```bash
 pvpn servers                          # live free-server list, best first
 pvpn servers --country NL            # filter by country
